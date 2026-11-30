@@ -17,10 +17,12 @@ st.set_page_config(page_title="Swim PB Tracker", page_icon="🏊", layout="cente
 st.markdown("""
 <style>
     .stApp { background-color: #0f1115; color: #e8eaed; }
-    .hdr { margin: 4px 0 18px; }
-    .hdr-bar { width: 28px; height: 3px; background: #F5C518; margin-bottom: 10px; }
-    .hdr-title { font-size: 1.7rem; font-weight: 600; color: #e8eaed; line-height: 1.2; }
-    .hdr-sub { font-size: 0.85rem; color: #8b93a1; margin-top: 3px; }
+    .hdr { margin: 4px 0 18px; padding: 16px 16px 16px 18px; border: 1px solid #242833; border-left: 5px solid #F5C518; border-radius: 14px; background: linear-gradient(135deg, #1b1f28 0%, #121419 100%); }
+    .hdr-kicker { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #F5C518; margin-bottom: 4px; }
+    .hdr-title { font-size: 2.5rem; font-weight: 800; color: #ffffff; line-height: 1.1; letter-spacing: -0.02em; }
+    .hdr-sub { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .chip { font-size: 0.78rem; color: #c7ccd4; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; padding: 3px 10px; }
+    .chip.hot { color: #0f1115; background: #F5C518; border-color: #F5C518; font-weight: 600; }
     .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
     .tile { background: #171a21; border: 1px solid #242833; border-radius: 10px; padding: 10px 12px; }
     .tile-label { font-size: 0.75rem; color: #8b93a1; }
@@ -295,10 +297,11 @@ if swimmer_id: st.query_params.pop("new", None)
 def draw_header(name, club):
     if name:
         title = html.escape(name)
-        sub = " · ".join(x for x in [html.escape(club) if club else "", f"Racing age {current_age} on 31 Dec {AGE_YEAR}"] if x)
+        chips = (f'<span class="chip">{html.escape(club)}</span>' if club else "") + f'<span class="chip hot">Racing age {current_age} in {AGE_YEAR}</span>'
+        kicker = "Personal bests"
     else:
-        title, sub = "PB tracker", "Swim England personal bests and county targets"
-    header_slot.markdown(f"""<div class="hdr"><div class="hdr-bar"></div><div class="hdr-title">{title}</div><div class="hdr-sub">{sub}</div></div>""", unsafe_allow_html=True)
+        title, chips, kicker = "PB tracker", '<span class="chip">Swim England personal bests and county targets</span>', "Swim England data"
+    header_slot.markdown(f"""<div class="hdr"><div class="hdr-kicker">{kicker}</div><div class="hdr-title">{title}</div><div class="hdr-sub">{chips}</div></div>""", unsafe_allow_html=True)
 
 draw_header("", "")
 
