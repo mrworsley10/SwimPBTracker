@@ -285,6 +285,7 @@ if swimmer_id and not fetch_error and not pb_df.empty:
     course_filter = choice("Pool size", ["25m", "50m"], course_filter, "pool_choice")
     _labels = {v: k for k, v in TARGET_SETS.items()}
     target_key = _labels[choice("Targets", list(TARGET_SETS.values()), TARGET_SETS[target_key], "target_choice")]
+    st.caption("Targets cover Cheshire County and NW Regional times only.")
     # Girl/boy and age are filled in from Swim England, so they stay tucked away unless the page had no birth year
     with st.expander("Adjust girl/boy and racing age", expanded=not yob):
         gender_code = "M" if st.selectbox("Girl or boy (for targets)", ["Girl", "Boy"], index=start_g) == "Boy" else "F"
@@ -300,7 +301,7 @@ def draw_header(name, club):
         chips = (f'<span class="chip">{html.escape(club)}</span>' if club else "") + f'<span class="chip hot">Racing age {current_age} in {AGE_YEAR}</span>'
         kicker = "Personal bests"
     else:
-        title, chips, kicker = "PB tracker", '<span class="chip">Swim England personal bests and county targets</span>', "Swim England data"
+        title, chips, kicker = "PB tracker", '<span class="chip">Swim England personal bests, with Cheshire County and NW Regional targets only</span>', "Swim England data"
     header_slot.markdown(f"""<div class="hdr"><div class="hdr-kicker">{kicker}</div><div class="hdr-title">{title}</div><div class="hdr-sub">{chips}</div></div>""", unsafe_allow_html=True)
 
 draw_header("", "")
