@@ -11,7 +11,7 @@ import streamlit.components.v1 as components
 from datetime import date
 
 # --- PAGE SETUP ---
-st.set_page_config(page_title="Swim PB Tracker", page_icon="🏊", layout="centered")
+st.set_page_config(page_title="Warriors of Warrington PB Tracker", page_icon="🏊", layout="centered")
 
 # --- CUSTOM CSS FOR A BEAUTIFUL MOBILE UI ---
 st.markdown("""
@@ -297,9 +297,9 @@ def draw_header(name, club):
     if name:
         title = html.escape(name)
         chips = (f'<span class="chip">{html.escape(club)}</span>' if club else "") + f'<span class="chip hot">Racing age {current_age} in {AGE_YEAR}</span>'
-        kicker = "Personal bests"
+        kicker = "Warriors of Warrington PB Tracker"
     else:
-        title, chips, kicker = "PB tracker", '<span class="chip">Swim England personal bests, with Cheshire County and NW Regional targets only</span>', "Swim England data"
+        title, chips, kicker = "PB Tracker", '<span class="chip">Swim England personal bests, with Cheshire County and NW Regional targets only</span>', "Warriors of Warrington"
     header_slot.markdown(f"""<div class="hdr"><div class="hdr-kicker">{kicker}</div><div class="hdr-title">{title}</div><div class="hdr-sub">{chips}</div></div>""", unsafe_allow_html=True)
 
 draw_header("", "")
