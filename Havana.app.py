@@ -11,7 +11,7 @@ import streamlit.components.v1 as components
 from datetime import date
 
 # --- PAGE SETUP ---
-st.set_page_config(page_title="Swim PB Tracker", page_icon="🏊", layout="centered")
+st.set_page_config(page_title="Warriors of Warrington PB Tracker", page_icon="🏊", layout="centered")
 
 # --- CUSTOM CSS FOR A BEAUTIFUL MOBILE UI ---
 st.markdown("""
@@ -175,16 +175,12 @@ def remember_swimmer(tiref, info):
     except Exception:
         pass  # never let the directory get in the way of showing PBs
 
-@st.cache_data(ttl=60, show_spinner=False)
-def find_swimmers(query):
+@st.cache_data(ttl=300, show_spinner=False)
+def list_swimmers():
+    """Everyone in our own swimmer directory, A to Z (None if the directory isn't reachable)."""
     db = get_db()
     if not db: return None
-    words = [w for w in re.sub(r"[^A-Za-z' -]", " ", query).split() if len(w) >= 2][:4]
-    if not words: return []
-    q = db.table("swimmer_directory").select("membership_no,name,known_as,club")
-    for w in words:
-        q = q.ilike("name", f"%{w}%")
-    return q.order("name").limit(26).execute().data or []
+    return db.table("swimmer_directory").select("membership_no,name,known_as,club").order("name").limit(2000).execute().data or []
 
 # --- APP UI & LOGIC ---
 
@@ -220,41 +216,43 @@ TARGET_SETS = {"none": "PBs only", "cheshire": "County + Regionals"}
 qp_id = re.sub(r'\D', '', str(qp.get("id", DEFAULT_ID)))
 swimmer_id = qp_id
 
-def _pick(mno):
-    st.query_params["id"] = mno
-    st.session_state["find_swimmer"] = ""
+def _pick_from_list(label_to_no):
+    mno = label_to_no.get(st.session_state.get("swimmer_pick"))
+    if mno:
+        st.query_params["id"] = mno
+        st.session_state["swimmer_pick"] = None
+        st.session_state["find_number"] = ""
 
 def _forget():
     st.query_params.clear()
     st.query_params["new"] = "1"   # tells the page not to jump back to the swimmer remembered on this phone
-    st.session_state["find_swimmer"] = ""
+    st.session_state["swimmer_pick"] = None
+    st.session_state["find_number"] = ""
 
-# One search box: a membership number, or a name searched in our own swimmer directory
+# Pick a swimmer from a drop-down (tap and scroll, or type to narrow it down); a membership number works too
 with st.expander("Change swimmer" if qp_id else "Find a swimmer", expanded=not qp_id):
-    q_find = st.text_input("Membership number or name", value="", placeholder="Membership number, or first name and/or surname", key="find_swimmer").strip()
-    if q_find and re.fullmatch(r"[\d\s]+", q_find):
-        swimmer_id = re.sub(r'\D', '', q_find)
-    elif len(q_find) >= 2:
-        try:
-            found = find_swimmers(q_find)
-        except Exception as e:
-            found = None
-            st.caption(f"Name search isn't working right now ({type(e).__name__}).")
-        if found is None:
-            st.info("Name search isn't available right now. Please enter the membership number.")
-        elif not found:
-            st.info("No one with that name yet. Swimmers appear here once their membership number "
-                    "has been entered in this app once - please enter it above.")
-            st.link_button("Find a membership number on Swim England ↗", "https://www.swimmingresults.org/individualbest/")
-        elif len(found) > 25:
-            st.info("Lots of matches - add more of the name (first name and surname).")
-        else:
-            st.caption("Tap the right swimmer:")
-            for m in found:
-                label = m.get("name", "")
-                if m.get("known_as") and m["known_as"].split()[0].lower() not in label.lower(): label += f" ({m['known_as']})"
-                if m.get("club"): label += f" - {m['club']}"
-                st.button(label, key=f"pick_{m['membership_no']}", on_click=_pick, args=(m["membership_no"],))
+    try:
+        people = list_swimmers()
+    except Exception as e:
+        people = None
+        st.caption(f"The swimmer list isn't working right now ({type(e).__name__}).")
+    if people:
+        multi_club = len({(m.get("club") or "") for m in people}) > 1
+        label_to_no, seen = {}, {}
+        for m in people:
+            label = m.get("name", "") or m["membership_no"]
+            if m.get("known_as") and m["known_as"].split()[0].lower() not in label.lower(): label += f" ({m['known_as']})"
+            if multi_club and m.get("club"): label += f" - {m['club']}"
+            if label in seen: label += f" #{m['membership_no']}"
+            seen[label] = 1
+            label_to_no[label] = m["membership_no"]
+        st.selectbox("Swimmer", list(label_to_no), index=None, placeholder="Choose a swimmer", key="swimmer_pick",
+                     on_change=_pick_from_list, args=(label_to_no,), label_visibility="collapsed")
+    elif people is not None:
+        st.info("No swimmers saved yet. Enter a membership number below and they will appear here next time.")
+    q_num = st.text_input("Not in the list? Enter a membership number", value="", placeholder="e.g. 1790307", key="find_number").strip()
+    if q_num and re.sub(r"\D", "", q_num): swimmer_id = re.sub(r"\D", "", q_num)
+    st.link_button("Find a membership number on Swim England ↗", "https://www.swimmingresults.org/individualbest/")
     if qp_id:
         st.button("Forget this swimmer on this phone", key="forget_swimmer", on_click=_forget)
 
@@ -299,9 +297,9 @@ def draw_header(name, club):
     if name:
         title = html.escape(name)
         chips = (f'<span class="chip">{html.escape(club)}</span>' if club else "") + f'<span class="chip hot">Racing age {current_age} in {AGE_YEAR}</span>'
-        kicker = "Personal bests"
+        kicker = "Warriors of Warrington PB Tracker"
     else:
-        title, chips, kicker = "PB tracker", '<span class="chip">Swim England personal bests, with Cheshire County and NW Regional targets only</span>', "Swim England data"
+        title, chips, kicker = "PB Tracker", '<span class="chip">Swim England personal bests, with Cheshire County and NW Regional targets only</span>', "Warriors of Warrington"
     header_slot.markdown(f"""<div class="hdr"><div class="hdr-kicker">{kicker}</div><div class="hdr-title">{title}</div><div class="hdr-sub">{chips}</div></div>""", unsafe_allow_html=True)
 
 draw_header("", "")
@@ -329,7 +327,7 @@ if not swimmer_id:
         components.html("<script>try{window.parent.localStorage.removeItem('pb_last');}catch(e){}</script>", height=0)
     else:
         components.html(RESTORE_HTML, height=56)
-    st.info("Search by membership number or name above to see their times.")
+    st.info("Choose a swimmer above to see their times.")
     st.stop()
 
 if fetch_error:
