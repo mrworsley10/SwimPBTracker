@@ -442,6 +442,7 @@ for _, row in view_df.iterrows():
 if has_targets and county_total:
     close_targets.sort(key=lambda x: x["Gap"])
     def _closest(level):
+        if level == "Regional" and not regional_total: return "<div class='tile-val'>n/a</div>"   # e.g. 25m view: Regionals aren't compared
         gaps = [t["Gap"] for t in close_targets if t["Level"] == level]
         return f"<div class='tile-val near'>{fmt_gap(min(gaps))}</div>" if gaps else "<div class='tile-val good'>None left</div>"
     reg_val = f"{regional_hit} of {regional_total}" if regional_total else "n/a"
