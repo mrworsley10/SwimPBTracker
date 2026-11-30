@@ -381,6 +381,7 @@ if view_df.empty:
 close_targets = []
 dashboard_cards = []
 county_total = county_hit = 0
+regional_total = regional_hit = 0
 
 def fmt_gap(diff):
     return f"{diff:.2f}s" if diff < 60 else seconds_to_time(diff)
@@ -422,6 +423,9 @@ for _, row in view_df.iterrows():
         if c_sec and pb_sec:
             county_total += 1
             if pb_sec <= c_sec: county_hit += 1
+        if r_sec and pb_sec:
+            regional_total += 1
+            if pb_sec <= r_sec: regional_hit += 1
         unmet = [t for t in (c_sec, r_sec) if t and pb_sec and pb_sec > t]
         if unmet: bar = f"<div class='bar'><div class='bar-fill' style='width:{min(100, unmet[0] / pb_sec * 100):.0f}%'></div></div>"
         else: bar = "<div class='bar'><div class='bar-fill done' style='width:100%'></div></div>"
@@ -433,8 +437,11 @@ for _, row in view_df.iterrows():
 # --- RENDER SUMMARY ---
 if has_targets and county_total:
     close_targets.sort(key=lambda x: x["Gap"])
-    closest = f"<div class='tile-val near'>{fmt_gap(close_targets[0]['Gap'])}</div>" if close_targets else "<div class='tile-val good'>None left</div>"
-    st.markdown(f"""<div class="tiles"><div class="tile"><div class="tile-label">County times hit</div><div class="tile-val{' good' if county_hit else ''}">{county_hit} of {county_total}</div></div><div class="tile"><div class="tile-label">Closest gap</div>{closest}</div></div>""", unsafe_allow_html=True)
+    def _closest(level):
+        gaps = [t["Gap"] for t in close_targets if t["Level"] == level]
+        return f"<div class='tile-val near'>{fmt_gap(min(gaps))}</div>" if gaps else "<div class='tile-val good'>None left</div>"
+    reg_val = f"{regional_hit} of {regional_total}" if regional_total else "n/a"
+    st.markdown(f"""<div class="tiles"><div class="tile"><div class="tile-label">County times hit</div><div class="tile-val{' good' if county_hit else ''}">{county_hit} of {county_total}</div></div><div class="tile"><div class="tile-label">Regional times hit</div><div class="tile-val{' good' if regional_hit else ''}">{reg_val}</div></div><div class="tile"><div class="tile-label">Closest county gap</div>{_closest("County")}</div><div class="tile"><div class="tile-label">Closest regional gap</div>{_closest("Regional")}</div></div>""", unsafe_allow_html=True)
 
 if close_targets:
     near_html = "<div class='sec-label'>Closest targets</div>"
