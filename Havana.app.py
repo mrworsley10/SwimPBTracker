@@ -192,6 +192,11 @@ except ValueError: start_age = 11
 if not 9 <= start_age <= 18: start_age = 11
 start_g = 1 if str(qp.get("g", "F")).upper() == "M" else 0
 
+# County and Regional times use the age a swimmer will be on 31 December of the county season's year.
+# Same rule as the Swim Gala Hub: September to December looks ahead to next year (so Nov 2026 -> 2027), January to August uses this year.
+# To pin a different year, replace this line with e.g. AGE_YEAR = 2027.
+AGE_YEAR = date.today().year + (1 if date.today().month >= 9 else 0)
+
 header_slot = st.empty()  # filled in once the swimmer's name is known
 
 col0, colg = st.columns(2)
@@ -241,10 +246,10 @@ if swimmer_id:
 if info.get("gender"): start_g = 1 if info["gender"] == "M" else 0
 try: yob = int(info.get("yob", ""))
 except ValueError: yob = None
-if yob and 9 <= date.today().year - yob <= 18: start_age = date.today().year - yob  # age on 31 Dec this year
+if yob and 9 <= AGE_YEAR - yob <= 18: start_age = AGE_YEAR - yob  # age on 31 Dec of AGE_YEAR
 
 with colg: gender_code = "M" if st.selectbox("Girl or boy (for targets)", ["Girl", "Boy"], index=start_g) == "Boy" else "F"
-with col1: current_age = st.number_input("Racing age (age on 31 Dec)", min_value=9, max_value=18, value=start_age)
+with col1: current_age = st.number_input(f"Racing age (age on 31 Dec {AGE_YEAR})", min_value=9, max_value=18, value=start_age)
 with col2: course_filter = st.selectbox("Pool Size", ["25m", "50m"])
 
 # Keep the address bar up to date so it can be bookmarked as this swimmer's link
