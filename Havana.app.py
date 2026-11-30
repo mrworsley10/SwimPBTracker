@@ -8,40 +8,40 @@ import html
 from datetime import date
 
 # --- PAGE SETUP ---
-st.set_page_config(page_title="Swim PB Tracker", page_icon="🌟", layout="centered")
+st.set_page_config(page_title="Swim PB Tracker", page_icon="🏊", layout="centered")
 
 # --- CUSTOM CSS FOR A BEAUTIFUL MOBILE UI ---
 st.markdown("""
 <style>
-    .stApp { background-color: #0f172a; color: #f8fafc; }
-    .header-box { background: linear-gradient(135deg, #3b82f6 0%, #1e293b 100%); padding: 25px; border-radius: 15px; text-align: center; margin-bottom: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); border-bottom: 4px solid #facc15; }
-    .header-title { font-size: 2.2rem; font-weight: 900; color: #ffffff; margin: 0; line-height: 1.2; }
-    .header-sub { font-size: 1rem; color: #cbd5e1; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
-    
-    /* Spotlight CSS */
-    .spotlight-box { background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%); padding: 20px; border-radius: 12px; margin-bottom: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); border-left: 5px solid #fde047; }
-    .spotlight-title { font-size: 1.4rem; font-weight: 900; color: #ffffff; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;}
-    .spotlight-item { background: rgba(0,0,0,0.25); padding: 12px; border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; border: 1px solid rgba(255,255,255,0.1);}
-    .spotlight-evt { font-weight: 800; color: #fff; font-size: 1.1rem; }
-    .spotlight-gap { color: #fef08a; font-weight: 700; font-size: 0.95rem; text-align: right;}
-
-    .pb-card { background-color: #1e293b; border-radius: 12px; padding: 18px; margin-bottom: 16px; border-left: 5px solid #3b82f6; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3); }
-    .pb-card.qualified-county { border-left-color: #facc15; }
-    .pb-card.qualified-regional { border-left-color: #4ade80; }
-    .evt-title { font-size: 1.2rem; font-weight: 800; color: #f8fafc; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 8px;}
-    .badge { background: #0f172a; padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; color: #94a3b8; font-weight: bold; }
-    .badge.achieved { background: #166534; color: #4ade80; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; text-align: center; margin-top: 10px;}
-    .grid.single { grid-template-columns: 1fr; }
-    .box { background: #0f172a; padding: 10px; border-radius: 8px; }
-    .box-label { font-size: 0.7rem; color: #64748b; text-transform: uppercase; font-weight: 700; margin-bottom: 4px;}
-    .box-val { font-size: 1.2rem; font-weight: 900; color: #ffffff;}
-    .box-val.time-pb { color: #3b82f6; }
-    .gap-green { color: #4ade80; font-size: 0.85rem; font-weight: bold; margin-top: 4px;}
-    .gap-red { color: #f87171; font-size: 0.85rem; font-weight: bold; margin-top: 4px;}
-    .gap-note { color: #94a3b8; font-size: 0.75rem; margin-top: 4px; line-height: 1.2;}
+    .stApp { background-color: #0f1115; color: #e8eaed; }
+    .hdr { margin: 4px 0 18px; }
+    .hdr-bar { width: 28px; height: 3px; background: #F5C518; margin-bottom: 10px; }
+    .hdr-title { font-size: 1.7rem; font-weight: 600; color: #e8eaed; line-height: 1.2; }
+    .hdr-sub { font-size: 0.85rem; color: #8b93a1; margin-top: 3px; }
+    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+    .tile { background: #171a21; border: 1px solid #242833; border-radius: 10px; padding: 10px 12px; }
+    .tile-label { font-size: 0.75rem; color: #8b93a1; }
+    .tile-val { font-size: 1.5rem; font-weight: 600; color: #e8eaed; font-variant-numeric: tabular-nums; }
+    .tile-val.good { color: #3ddc97; }
+    .tile-val.near { color: #F5C518; }
+    .sec-label { font-size: 0.78rem; color: #8b93a1; margin: 18px 0 8px; }
+    .near-row { background: #171a21; border: 1px solid #242833; border-radius: 10px; padding: 10px 12px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    .near-evt { color: #e8eaed; font-size: 0.95rem; }
+    .near-lvl { color: #8b93a1; font-size: 0.8rem; margin-left: 6px; }
+    .gap { color: #F5C518; font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .hit { color: #3ddc97; font-size: 0.85rem; white-space: nowrap; }
+    .pb-card { background: #171a21; border: 1px solid #242833; border-radius: 10px; padding: 12px; margin-bottom: 8px; }
+    .pb-card.qualified-county, .pb-card.qualified-regional { border-color: #1f5a43; }
+    .pb-top { display: flex; justify-content: space-between; align-items: baseline; }
+    .pb-evt { color: #c7ccd4; font-size: 0.95rem; }
+    .pb-time { color: #e8eaed; font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .bar { height: 4px; background: #242833; border-radius: 2px; margin: 10px 0 8px; }
+    .bar-fill { height: 4px; border-radius: 2px; background: #F5C518; }
+    .bar-fill.done { background: #3ddc97; }
+    .tgt { display: flex; justify-content: space-between; font-size: 0.8rem; color: #8b93a1; margin-top: 3px; }
+    .tgt.note { font-style: normal; }
     /* Expander heading: dark bar with light text (was white-on-white) */
-    [data-testid="stExpander"] details summary { background: #1e293b !important; color: #f8fafc !important; border-radius: 8px; }
+    [data-testid="stExpander"] details summary { background: #171a21 !important; color: #f8fafc !important; border-radius: 8px; }
     [data-testid="stExpander"] details summary p, [data-testid="stExpander"] details summary span { color: #f8fafc !important; }
 
     /* The page is always dark, whatever the phone's light/dark setting, so labels and
@@ -56,10 +56,10 @@ st.markdown("""
     /* Buttons (swimmer picker, Swim England link): always dark with light text.
        In light mode Streamlit makes them white, and the page's light text vanished on them. */
     .stButton > button, [data-testid^="stBaseButton"], .stLinkButton a, [data-testid="stLinkButton"] a {
-        background-color: #1e293b !important; color: #f8fafc !important; border: 1px solid #334155 !important; }
+        background-color: #171a21 !important; color: #f8fafc !important; border: 1px solid #2a2f3a !important; }
     .stButton > button *, [data-testid^="stBaseButton"] *, .stLinkButton a *, [data-testid="stLinkButton"] a * { color: #f8fafc !important; }
     .stButton > button:hover, [data-testid^="stBaseButton"]:hover, .stLinkButton a:hover, [data-testid="stLinkButton"] a:hover {
-        background-color: #334155 !important; border-color: #facc15 !important; }
+        background-color: #2a2f3a !important; border-color: #F5C518 !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -256,15 +256,12 @@ with col2: course_filter = st.selectbox("Pool Size", ["25m", "50m"])
 st.query_params.update({"id": swimmer_id, "g": gender_code, "age": str(current_age), "t": target_key})
 
 def draw_header(name, club):
-    first = html.escape(name.split()[0]) if name else ""
-    title = f"🌟 {first}'s Dashboard" if first else "🌟 PB Dashboard"
-    sub = html.escape(club) if club else "Official PB Tracker & Targets"
-    header_slot.markdown(f"""
-<div class="header-box">
-    <div class="header-title">{title}</div>
-    <div class="header-sub">{sub}</div>
-</div>
-""", unsafe_allow_html=True)
+    if name:
+        title = html.escape(name)
+        sub = " · ".join(x for x in [html.escape(club) if club else "", f"Racing age {current_age} on 31 Dec {AGE_YEAR}"] if x)
+    else:
+        title, sub = "PB tracker", "Swim England personal bests and county targets"
+    header_slot.markdown(f"""<div class="hdr"><div class="hdr-bar"></div><div class="hdr-title">{title}</div><div class="hdr-sub">{sub}</div></div>""", unsafe_allow_html=True)
 
 draw_header("", "")
 
@@ -309,7 +306,7 @@ if pb_df.empty:
         st.info("No personal best times found for this swimmer yet.")
     st.stop()
 
-st.caption("💡 Bookmark this page (or add it to your home screen) - the link remembers this swimmer.")
+st.caption("Tip: bookmark this page (or add it to your home screen) - the link remembers this swimmer.")
 
 view_df = pb_df[pb_df["Course"] == course_filter].copy()
 
@@ -320,6 +317,10 @@ if view_df.empty:
 # --- PRE-PROCESS DATA FOR SPOTLIGHT ---
 close_targets = []
 dashboard_cards = []
+county_total = county_hit = 0
+
+def fmt_gap(diff):
+    return f"{diff:.2f}s" if diff < 60 else seconds_to_time(diff)
 
 for _, row in view_df.iterrows():
     evt, pb_str = row["Event"], row["Time"]
@@ -348,41 +349,37 @@ for _, row in view_df.iterrows():
             if r_sec and pb_sec > r_sec: 
                 close_targets.append({"Event": evt, "Level": "Regional", "Gap": pb_sec - r_sec, "Target": r_str})
 
-    def get_gap_html(pb, target):
-        if not pb or not target: return ""
-        diff = pb - target
-        if diff <= 0: return f"<div class='gap-green'>✅ Qualified!</div>"
-        return f"<div class='gap-red'>Drop {seconds_to_time(diff)}</div>"
+    def tgt_row(label, t_str, t_sec):
+        if t_sec is None: return ""
+        if pb_sec and pb_sec <= t_sec: return f"<div class='tgt'><span>{label} {t_str}</span><span class='hit'>{label} time hit</span></div>"
+        return f"<div class='tgt'><span>{label} {t_str}</span><span class='gap'>{fmt_gap(pb_sec - t_sec) if pb_sec else ''} to go</span></div>"
 
-    c_gap, r_gap = get_gap_html(pb_sec, c_sec), get_gap_html(pb_sec, r_sec)
-    if course_filter == "25m" and r_str != "N/A": r_gap = "<div class='gap-note'>Converted for Regionals - see 50m view</div>"
-    badge_html = f"<span class='badge {'achieved' if status_class else ''}'>{status_badge}</span>" if has_targets else ""
-    target_boxes = (f"<div class='box'><div class='box-label'>County Target</div><div class='box-val'>{c_str}</div>{c_gap}</div>"
-                    f"<div class='box'><div class='box-label'>Regional Target</div><div class='box-val'>{r_str}</div>{r_gap}</div>") if has_targets else ""
+    extra = ""
+    if has_targets and (c_sec or r_sec):
+        if c_sec and pb_sec:
+            county_total += 1
+            if pb_sec <= c_sec: county_hit += 1
+        unmet = [t for t in (c_sec, r_sec) if t and pb_sec and pb_sec > t]
+        if unmet: bar = f"<div class='bar'><div class='bar-fill' style='width:{min(100, unmet[0] / pb_sec * 100):.0f}%'></div></div>"
+        else: bar = "<div class='bar'><div class='bar-fill done' style='width:100%'></div></div>"
+        extra = bar + tgt_row("County", c_str, c_sec) + tgt_row("Regional", r_str, r_sec)
+        if course_filter == "25m" and r_str != "N/A": extra += "<div class='tgt note'><span>Regional: see the 50m view</span></div>"
 
-    card_html = f"""<div class="pb-card {status_class}">
-<div class="evt-title"><span>{evt}</span>{badge_html}</div>
-<div class="grid{'' if has_targets else ' single'}">
-<div class="box"><div class="box-label">Current PB</div><div class="box-val time-pb">{pb_str}</div></div>{target_boxes}
-</div></div>"""
-    dashboard_cards.append(card_html)
+    dashboard_cards.append(f"""<div class="pb-card {status_class}"><div class="pb-top"><span class="pb-evt">{evt}</span><span class="pb-time">{pb_str}</span></div>{extra}</div>""")
 
-# --- RENDER SPOTLIGHT ---
-if close_targets:
-    # Sort by the smallest gap (closest to hitting the target)
+# --- RENDER SUMMARY ---
+if has_targets and county_total:
     close_targets.sort(key=lambda x: x["Gap"])
-    top_3 = close_targets[:3]
-    
-    spotlight_html = """<div class="spotlight-box"><div class="spotlight-title">🔥 So Close! Next Best Targets</div>"""
-    for t in top_3:
-        spotlight_html += f"""
-        <div class="spotlight-item">
-            <div class="spotlight-evt">{t['Event']} ({t['Level']})</div>
-            <div class="spotlight-gap">Drop {seconds_to_time(t['Gap'])} to hit {t['Target']}</div>
-        </div>"""
-    spotlight_html += "</div>"
-    st.markdown(spotlight_html, unsafe_allow_html=True)
+    closest = f"<div class='tile-val near'>{fmt_gap(close_targets[0]['Gap'])}</div>" if close_targets else "<div class='tile-val good'>None left</div>"
+    st.markdown(f"""<div class="tiles"><div class="tile"><div class="tile-label">County times hit</div><div class="tile-val{' good' if county_hit else ''}">{county_hit} of {county_total}</div></div><div class="tile"><div class="tile-label">Closest gap</div>{closest}</div></div>""", unsafe_allow_html=True)
 
-# --- RENDER DASHBOARD CARDS ---
+if close_targets:
+    near_html = "<div class='sec-label'>Closest targets</div>"
+    for t in close_targets[:3]:
+        near_html += f"""<div class="near-row"><span class="near-evt">{t['Event']}<span class="near-lvl">{t['Level']} {t['Target']}</span></span><span class="gap">{fmt_gap(t['Gap'])} to go</span></div>"""
+    st.markdown(near_html, unsafe_allow_html=True)
+
+# --- RENDER PERSONAL BESTS ---
+st.markdown("<div class='sec-label'>Personal bests</div>", unsafe_allow_html=True)
 for card in dashboard_cards:
     st.markdown(card, unsafe_allow_html=True)
