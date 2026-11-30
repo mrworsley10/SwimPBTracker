@@ -123,7 +123,7 @@ def scrape_swim_england_pbs(tiref):
             key = labels.get(tds[0].get_text(" ", strip=True).lower())
             if key and key not in info: info[key] = tds[1].get_text(" ", strip=True)
     cat = info.get("category", "").lower()
-    info["gender"] = "F" if cat.startswith("female") else ("M" if cat.startswith("male") else "")
+    info["gender"] = "F" if "female" in cat else ("M" if "male" in cat else "")   # boys can show as "Open/Male", so look anywhere in the text ("female" first, as it contains "male")
 
     all_swims = []
     for table in soup.find_all('table'):
