@@ -338,12 +338,16 @@ except:
     st.warning("⚠️ Could not find 'target_times.csv'. Please make sure it's uploaded.")
 if target_key == "none": has_targets = False  # PBs only
 
+def privacy_note():
+    st.caption("Privacy: this page shows only what is already public on Swim England's swimmer pages (name, club and times). Nothing else about a swimmer is kept, except a name and club in the club's search list.")
+
 if not swimmer_id:
     if qp.get("new") == "1":
         components.html("<script>try{window.parent.localStorage.removeItem('pb_last');}catch(e){}</script>", height=0)
     else:
         components.html(RESTORE_HTML, height=56)
     st.info("Choose a swimmer above to see their times.")
+    privacy_note()
     st.stop()
 
 if fetch_error:
@@ -453,3 +457,5 @@ if close_targets:
 st.markdown("<div class='sec-label'>Personal bests</div>", unsafe_allow_html=True)
 for card in dashboard_cards:
     st.markdown(card, unsafe_allow_html=True)
+
+privacy_note()
