@@ -256,6 +256,22 @@ with st.expander("Change swimmer" if qp_id else "Find a swimmer", expanded=not q
     if qp_id:
         st.button("Forget this swimmer on this phone", key="forget_swimmer", on_click=_forget)
 
+# Tapping the swimmer drop-down opens the list without the phone keyboard (the number box below is the typing option)
+components.html("""<script>
+(function () { try {
+  var pdoc = window.parent.document;
+  var tag = function () {
+    pdoc.querySelectorAll('.st-key-swimmer_pick input, .st-key-gender_pick input').forEach(function (el) {
+      if (el.getAttribute('inputmode') !== 'none') { el.setAttribute('inputmode', 'none'); el.setAttribute('readonly', 'readonly'); }
+    });
+  };
+  tag();
+  if (window.parent.__pbNoKb) { window.parent.__pbNoKb.disconnect(); }
+  window.parent.__pbNoKb = new MutationObserver(tag);
+  window.parent.__pbNoKb.observe(pdoc.body, { childList: true, subtree: true });
+} catch (e) {} })();
+</script>""", height=0)
+
 pb_df, info, fetch_error = pd.DataFrame(), {}, None
 if swimmer_id:
     try:
@@ -286,7 +302,7 @@ if swimmer_id and not fetch_error and not pb_df.empty:
     st.caption("Targets cover Cheshire County and NW Regional times only.")
     # Girl/boy and age are filled in from Swim England, so they stay tucked away unless the page had no birth year
     with st.expander("Adjust girl/boy and racing age", expanded=not yob):
-        gender_code = "M" if st.selectbox("Girl or boy (for targets)", ["Girl", "Boy"], index=start_g) == "Boy" else "F"
+        gender_code = "M" if st.selectbox("Girl or boy (for targets)", ["Girl", "Boy"], index=start_g, key="gender_pick") == "Boy" else "F"
         current_age = st.number_input(f"Racing age (age on 31 Dec {AGE_YEAR})", min_value=9, max_value=18, value=start_age)
 
 # Keep the address bar up to date so it can be bookmarked as this swimmer's link
