@@ -5,6 +5,9 @@ from bs4 import BeautifulSoup
 import re
 import urllib3
 import html
+import json
+from urllib.parse import urlencode
+import streamlit.components.v1 as components
 from datetime import date
 
 # --- PAGE SETUP ---
@@ -183,9 +186,21 @@ def find_swimmers(query):
 
 # --- APP UI & LOGIC ---
 
+RESTORE_HTML = """<div id="r" style="font-family:sans-serif;"></div><script>
+try {
+  var v = JSON.parse(window.parent.localStorage.getItem('pb_last') || 'null');
+  if (v && v.qs) {
+    var u = window.parent.location.pathname + '?' + v.qs;
+    var r = document.getElementById('r');
+    r.innerHTML = '<a target="_top" href="' + u + '" style="display:block;background:#171a21;border:1px solid #2a2f3a;border-radius:10px;padding:12px 14px;color:#e8eaed;text-decoration:none;font-size:15px;">Continue as <b>' + String(v.name).replace(/[<>&]/g, '') + '</b> &rsaquo;</a>';
+    try { window.parent.location.replace(u); } catch (e) {}
+  }
+} catch (e) {}
+</script>"""
+
 DEFAULT_ID = ""  # no ?id= in the link: ask for a membership number
 
-# Personal link: ?id=<membership no>&g=F|M&age=<racing age>
+# Personal link: ?id=<membership no>&g=F|M&age=<racing age>&t=none|cheshire&c=25m|50m
 qp = st.query_params
 try: start_age = int(qp.get("age", "11"))
 except ValueError: start_age = 11
@@ -199,14 +214,27 @@ AGE_YEAR = date.today().year + (1 if date.today().month >= 9 else 0)
 
 header_slot = st.empty()  # filled in once the swimmer's name is known
 
-col0, colg = st.columns(2)
-with col0: swimmer_id = re.sub(r'\D', '', st.text_input("Swim England membership number", value=re.sub(r'\D', '', str(qp.get("id", DEFAULT_ID)))))
-# Name search over our own swimmer directory
-with st.expander("🔎 Don't know the membership number? Search by name", expanded=not swimmer_id):
-    q_name = st.text_input("Swimmer's name", placeholder="First name and/or surname").strip()
-    if len(q_name) >= 2:
+TARGET_SETS = {"none": "PBs only", "cheshire": "County + Regionals"}
+qp_id = re.sub(r'\D', '', str(qp.get("id", DEFAULT_ID)))
+swimmer_id = qp_id
+
+def _pick(mno):
+    st.query_params["id"] = mno
+    st.session_state["find_swimmer"] = ""
+
+def _forget():
+    st.query_params.clear()
+    st.query_params["new"] = "1"   # tells the page not to jump back to the swimmer remembered on this phone
+    st.session_state["find_swimmer"] = ""
+
+# One search box: a membership number, or a name searched in our own swimmer directory
+with st.expander("Change swimmer" if qp_id else "Find a swimmer", expanded=not qp_id):
+    q_find = st.text_input("Membership number or name", value="", placeholder="Membership number, or first name and/or surname", key="find_swimmer").strip()
+    if q_find and re.fullmatch(r"[\d\s]+", q_find):
+        swimmer_id = re.sub(r'\D', '', q_find)
+    elif len(q_find) >= 2:
         try:
-            found = find_swimmers(q_name)
+            found = find_swimmers(q_find)
         except Exception as e:
             found = None
             st.caption(f"Name search isn't working right now ({type(e).__name__}).")
@@ -224,15 +252,9 @@ with st.expander("🔎 Don't know the membership number? Search by name", expand
                 label = m.get("name", "")
                 if m.get("known_as") and m["known_as"].split()[0].lower() not in label.lower(): label += f" ({m['known_as']})"
                 if m.get("club"): label += f" - {m['club']}"
-                if st.button(label, key=f"pick_{m['membership_no']}"):
-                    st.query_params["id"] = m["membership_no"]
-                    st.rerun()
-
-# Which qualifying times to compare against (saved in the link as ?t=)
-TARGET_SETS = {"none": "None - PBs only", "cheshire": "Cheshire County + NW Regionals"}
-t_start = list(TARGET_SETS).index(qp.get("t")) if qp.get("t") in TARGET_SETS else 0
-target_key = {v: k for k, v in TARGET_SETS.items()}[st.selectbox("Targets", list(TARGET_SETS.values()), index=t_start)]
-col1, col2 = st.columns(2)
+                st.button(label, key=f"pick_{m['membership_no']}", on_click=_pick, args=(m["membership_no"],))
+    if qp_id:
+        st.button("Forget this swimmer on this phone", key="forget_swimmer", on_click=_forget)
 
 pb_df, info, fetch_error = pd.DataFrame(), {}, None
 if swimmer_id:
@@ -248,12 +270,27 @@ try: yob = int(info.get("yob", ""))
 except ValueError: yob = None
 if yob and 9 <= AGE_YEAR - yob <= 18: start_age = AGE_YEAR - yob  # age on 31 Dec of AGE_YEAR
 
-with colg: gender_code = "M" if st.selectbox("Girl or boy (for targets)", ["Girl", "Boy"], index=start_g) == "Boy" else "F"
-with col1: current_age = st.number_input(f"Racing age (age on 31 Dec {AGE_YEAR})", min_value=9, max_value=18, value=start_age)
-with col2: course_filter = st.selectbox("Pool Size", ["25m", "50m"])
+def choice(label, options, current, key):
+    """Two-way switch (a segmented control; a horizontal radio on older Streamlit)."""
+    if hasattr(st, "segmented_control"):
+        return st.segmented_control(label, options, default=current, key=key, label_visibility="collapsed") or current
+    return st.radio(label, options, index=options.index(current), horizontal=True, key=key, label_visibility="collapsed")
+
+course_filter = qp.get("c") if qp.get("c") in ("25m", "50m") else "25m"
+target_key = qp.get("t") if qp.get("t") in TARGET_SETS else "none"
+gender_code, current_age = ("M" if start_g == 1 else "F"), start_age
+if swimmer_id and not fetch_error and not pb_df.empty:
+    course_filter = choice("Pool size", ["25m", "50m"], course_filter, "pool_choice")
+    _labels = {v: k for k, v in TARGET_SETS.items()}
+    target_key = _labels[choice("Targets", list(TARGET_SETS.values()), TARGET_SETS[target_key], "target_choice")]
+    # Girl/boy and age are filled in from Swim England, so they stay tucked away unless the page had no birth year
+    with st.expander("Adjust girl/boy and racing age", expanded=not yob):
+        gender_code = "M" if st.selectbox("Girl or boy (for targets)", ["Girl", "Boy"], index=start_g) == "Boy" else "F"
+        current_age = st.number_input(f"Racing age (age on 31 Dec {AGE_YEAR})", min_value=9, max_value=18, value=start_age)
 
 # Keep the address bar up to date so it can be bookmarked as this swimmer's link
-st.query_params.update({"id": swimmer_id, "g": gender_code, "age": str(current_age), "t": target_key})
+st.query_params.update({"id": swimmer_id, "g": gender_code, "age": str(current_age), "t": target_key, "c": course_filter})
+if swimmer_id: st.query_params.pop("new", None)
 
 def draw_header(name, club):
     if name:
@@ -284,7 +321,11 @@ except:
 if target_key == "none": has_targets = False  # PBs only
 
 if not swimmer_id:
-    st.info("Enter a Swim England membership number to see their times.")
+    if qp.get("new") == "1":
+        components.html("<script>try{window.parent.localStorage.removeItem('pb_last');}catch(e){}</script>", height=0)
+    else:
+        components.html(RESTORE_HTML, height=56)
+    st.info("Search by membership number or name above to see their times.")
     st.stop()
 
 if fetch_error:
@@ -294,6 +335,10 @@ if fetch_error:
 swimmer_name, swimmer_club = info.get("known_as") or info.get("name", ""), info.get("club", "")
 
 draw_header(swimmer_name, swimmer_club)
+
+if swimmer_name:   # remember this swimmer in this phone's browser only, so the plain address can offer to reopen them
+    _qs = urlencode({"id": swimmer_id, "g": gender_code, "age": current_age, "t": target_key, "c": course_filter})
+    components.html("<script>try{window.parent.localStorage.setItem('pb_last'," + json.dumps(json.dumps({"qs": _qs, "name": swimmer_name})) + ");}catch(e){}</script>", height=0)
 
 if info.get("name") and st.session_state.get("remembered") != swimmer_id:
     remember_swimmer(swimmer_id, info)
