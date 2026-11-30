@@ -339,7 +339,7 @@ except:
 if target_key == "none": has_targets = False  # PBs only
 
 def privacy_note():
-    st.caption("Privacy: this page shows only what is already public on Swim England's swimmer pages (name, club and times). Nothing else about a swimmer is kept, except a name and club in the club's search list. To be taken off the list, ask your coach.")
+    st.caption("Privacy: this page shows only what is already public on Swim England's swimmer pages (name, club and times). Nothing else about a swimmer is kept, except a name and club in the club's search list.")
 
 if not swimmer_id:
     if qp.get("new") == "1":
