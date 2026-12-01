@@ -122,6 +122,7 @@ def scrape_swim_england_pbs(tiref):
         if len(tds) == 2:
             key = labels.get(tds[0].get_text(" ", strip=True).lower())
             if key and key not in info: info[key] = tds[1].get_text(" ", strip=True)
+    if "not been released for viewing" in resp.text: info["private"] = True   # the swimmer has not made their biog public
     cat = info.get("category", "").lower()
     info["gender"] = "F" if "female" in cat else ("M" if "male" in cat else "")   # boys can show as "Open/Male", so look anywhere in the text ("female" first, as it contains "male")
 
@@ -367,7 +368,9 @@ if info.get("name") and st.session_state.get("remembered") != swimmer_id:
     st.session_state["remembered"] = swimmer_id
 
 if pb_df.empty:
-    if not swimmer_name:
+    if info.get("private"):
+        st.info("This swimmer has not made their Swim England details public, so their times can't be shown here. They can change this by logging in to their Swim England membership account.")
+    elif not swimmer_name:
         st.info(f"No swimmer found with membership number {swimmer_id}. Please check the number.")
     else:
         st.info("No personal best times found for this swimmer yet.")
