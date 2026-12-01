@@ -293,7 +293,7 @@ def choice(label, options, current, key):
     return st.radio(label, options, index=options.index(current), horizontal=True, key=key, label_visibility="collapsed")
 
 course_filter = qp.get("c") if qp.get("c") in ("25m", "50m") else "25m"
-target_key = qp.get("t") if qp.get("t") in TARGET_SETS else "none"
+target_key = qp.get("t") if qp.get("t") in TARGET_SETS else "cheshire"   # County + Regionals unless the link says otherwise
 gender_code, current_age = ("M" if start_g == 1 else "F"), start_age
 if swimmer_id and not fetch_error and not pb_df.empty:
     course_filter = choice("Pool size", ["25m", "50m"], course_filter, "pool_choice")
