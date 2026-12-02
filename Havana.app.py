@@ -393,11 +393,37 @@ regional_total = regional_hit = 0
 def fmt_gap(diff):
     return f"{diff:.2f}s" if diff < 60 else seconds_to_time(diff)
 
+# Swim England / British Swimming "Equivalent Time Algorithm" (Graham Sykes), 25m -> 50m:
+#   T50 = (T25 + sqrt(T25^2 + 4 * N * F)) / 2, N = 2 * (distance/100)^2, rounded to 0.1s.
+# F is the turn factor for the event (published table). Used because Regionals accept 25m times converted to 50m.
+TURN_FACTORS = {("free", 50): 42.245, ("free", 100): 42.245, ("free", 200): 43.786, ("free", 400): 44.233, ("free", 800): 45.525, ("free", 1500): 46.221,
+                ("breast", 50): 63.616, ("breast", 100): 63.616, ("breast", 200): 66.598,
+                ("fly", 50): 38.269, ("fly", 100): 38.269, ("fly", 200): 39.76,
+                ("back", 50): 40.5, ("back", 100): 40.5, ("back", 200): 41.98,
+                ("im", 200): 49.7, ("im", 400): 55.366}
+
+def sc_to_lc(sec, evt):
+    m = re.match(r"(\d+)m\s+([A-Za-z]+)", str(evt))
+    f = TURN_FACTORS.get((m.group(2).lower(), int(m.group(1)))) if m else None
+    if not sec or not f: return None
+    n = 2 * (int(m.group(1)) / 100) ** 2
+    return round((sec + (sec * sec + 4 * n * f) ** 0.5) / 2, 1)
+
+def regional_pb(evt):
+    """Best time for comparing with Regional (50m) times: the 50m PB, or the 25m PB converted to 50m, whichever is faster."""
+    rows = pb_df[pb_df["Event"] == evt]
+    lc = next((time_to_seconds(t) for t in rows[rows["Course"] == "50m"]["Time"]), None)
+    sc = next((time_to_seconds(t) for t in rows[rows["Course"] == "25m"]["Time"]), None)
+    conv = sc_to_lc(sc, evt)
+    opts = [(v, n) for v, n in ((lc, "50m"), (conv, "25m converted")) if v]
+    return min(opts) if opts else (None, "")
+
 for _, row in view_df.iterrows():
     evt, pb_str = row["Event"], row["Time"]
     pb_sec = time_to_seconds(pb_str)
     
     c_str, r_str, c_sec, r_sec = "N/A", "N/A", None, None
+    r_pb, r_src = None, ""
     status_class, status_badge = "", "Keep Pushing!"
     
     if has_targets and "gender" in target_df.columns and "age" in target_df.columns and "event" in target_df.columns:
@@ -408,36 +434,37 @@ for _, row in view_df.iterrows():
             c_str = str(c_val) if pd.notna(c_val) and str(c_val).lower() != "nan" else "N/A"
             r_str = str(r_val) if pd.notna(r_val) and str(r_val).lower() != "nan" else "N/A"
             c_sec, r_sec = time_to_seconds(c_str), time_to_seconds(r_str)
-            if course_filter == "25m": r_sec = None  # Regionals convert 25m times, so don't compare directly
+            if r_sec: r_pb, r_src = regional_pb(evt)   # Regionals: 50m PB or 25m PB converted to 50m
             
             # Check qualifications
-            if r_sec and pb_sec and pb_sec <= r_sec: status_class, status_badge = "qualified-regional", "🏆 REGIONAL QUALIFIER"
+            if r_sec and r_pb and r_pb <= r_sec: status_class, status_badge = "qualified-regional", "🏆 REGIONAL QUALIFIER"
             elif c_sec and pb_sec and pb_sec <= c_sec: status_class, status_badge = "qualified-county", "🌟 COUNTY QUALIFIER"
             
             # Track missed targets for Spotlight
             if c_sec and pb_sec > c_sec: 
                 close_targets.append({"Event": evt, "Level": "County", "Gap": pb_sec - c_sec, "Target": c_str})
-            if r_sec and pb_sec > r_sec: 
-                close_targets.append({"Event": evt, "Level": "Regional", "Gap": pb_sec - r_sec, "Target": r_str})
+            if r_sec and r_pb and r_pb > r_sec: 
+                close_targets.append({"Event": evt, "Level": "Regional", "Gap": r_pb - r_sec, "Target": r_str})
 
-    def tgt_row(label, t_str, t_sec):
+    def tgt_row(label, t_str, t_sec, mine=None):
+        mine = pb_sec if mine is None else mine
         if t_sec is None: return ""
-        if pb_sec and pb_sec <= t_sec: return f"<div class='tgt'><span>{label} {t_str}</span><span class='hit'>{label} time hit</span></div>"
-        return f"<div class='tgt'><span>{label} {t_str}</span><span class='gap'>{fmt_gap(pb_sec - t_sec) if pb_sec else ''} to go</span></div>"
+        if mine and mine <= t_sec: return f"<div class='tgt'><span>{label} {t_str}</span><span class='hit'>{label} time hit</span></div>"
+        return f"<div class='tgt'><span>{label} {t_str}</span><span class='gap'>{fmt_gap(mine - t_sec) if mine else ''} to go</span></div>"
 
     extra = ""
     if has_targets and (c_sec or r_sec):
         if c_sec and pb_sec:
             county_total += 1
             if pb_sec <= c_sec: county_hit += 1
-        if r_sec and pb_sec:
+        if r_sec and r_pb:
             regional_total += 1
-            if pb_sec <= r_sec: regional_hit += 1
-        unmet = [t for t in (c_sec, r_sec) if t and pb_sec and pb_sec > t]
-        if unmet: bar = f"<div class='bar'><div class='bar-fill' style='width:{min(100, unmet[0] / pb_sec * 100):.0f}%'></div></div>"
+            if r_pb <= r_sec: regional_hit += 1
+        unmet = [(t, p) for t, p in ((c_sec, pb_sec), (r_sec, r_pb)) if t and p and p > t]
+        if unmet: bar = f"<div class='bar'><div class='bar-fill' style='width:{min(100, unmet[0][0] / unmet[0][1] * 100):.0f}%'></div></div>"
         else: bar = "<div class='bar'><div class='bar-fill done' style='width:100%'></div></div>"
-        extra = bar + tgt_row("County", c_str, c_sec) + tgt_row("Regional", r_str, r_sec)
-        if course_filter == "25m" and r_str != "N/A": extra += "<div class='tgt note'><span>Regional: see the 50m view</span></div>"
+        extra = bar + tgt_row("County", c_str, c_sec) + tgt_row("Regional", r_str, r_sec, r_pb)
+        if r_sec and r_pb and r_src == "25m converted": extra += f"<div class='tgt note'><span>Regional uses your 25m time converted to 50m: {fmt_gap(r_pb) if r_pb < 60 else seconds_to_time(r_pb)}</span></div>"
 
     dashboard_cards.append(f"""<div class="pb-card {status_class}"><div class="pb-top"><span class="pb-evt">{evt}</span><span class="pb-time">{pb_str}</span></div>{extra}</div>""")
 
