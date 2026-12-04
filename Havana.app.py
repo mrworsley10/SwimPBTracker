@@ -183,6 +183,67 @@ def list_swimmers():
     if not db: return None
     return db.table("swimmer_directory").select("membership_no,name,known_as,club").order("name").limit(2000).execute().data or []
 
+# --- CLUB PBs PAGE (?view=club): every swimmer in the directory, one table ---
+def _event_sort_key(evt):
+    m = re.match(r"(\d+)m\s+(\w+)", evt)
+    order = ["Free", "Back", "Breast", "Fly", "IM"]
+    return (order.index(m.group(2)) if m and m.group(2) in order else 9, int(m.group(1)) if m else 0)
+
+def fetch_club_pbs(people, progress):
+    """Opens each swimmer's biog page one after another (half a second apart) and returns (rows, swimmers, problems)."""
+    import time as _time
+    rows, swimmers, problems = [], [], []
+    for i, m in enumerate(people):
+        no = m["membership_no"]
+        progress.progress((i + 1) / len(people), text=f"{i + 1} of {len(people)}: {m.get('name') or no}")
+        try:
+            df, inf = scrape_swim_england_pbs(no)
+        except Exception as e:
+            problems.append((no, m.get("name", ""), f"could not load ({type(e).__name__})"))
+            continue
+        name = inf.get("name") or m.get("name", "") or no
+        swimmers.append({"Membership no": no, "Name": name, "Gender": inf.get("gender", ""), "Year of birth": inf.get("yob", ""),
+                         "Club": inf.get("club", "") or m.get("club", "")})
+        if inf.get("private"): problems.append((no, name, "private - Swim England does not release their data"))
+        elif df.empty: problems.append((no, name, "no PBs listed"))
+        for _, r in df.iterrows():
+            rows.append({"Membership no": no, "Name": name, "Gender": inf.get("gender", ""), "Year of birth": inf.get("yob", ""),
+                         "Event": r["Event"], "Course": r["Course"], "Time": r["Time"], "Seconds": time_to_seconds(r["Time"])})
+        _time.sleep(0.5)   # be gentle with Swim England's site
+    return rows, swimmers, problems
+
+if str(st.query_params.get("view", "")).lower() == "club":
+    st.markdown("## Club PBs")
+    st.caption("Every swimmer in the directory, with their personal bests read from their Swim England page. Swimmers who keep their data private are listed at the end.")
+    try: _people = list_swimmers()
+    except Exception: _people = None
+    if not _people:
+        st.info("The swimmer directory isn't reachable, so there is nobody to fetch.")
+        st.stop()
+    _club = st.text_input("Only this club (leave empty for everyone)", value="Warrington", key="club_filter").strip().lower()
+    _people = [m for m in _people if not _club or _club in (m.get("club") or "").lower()]
+    st.write(f"**{len(_people)} swimmers** in the directory.")
+    if st.button(f"Fetch PBs for all {len(_people)} swimmers", key="fetch_club") and _people:
+        _bar = st.progress(0.0, text="Starting...")
+        st.session_state["club_pbs"] = fetch_club_pbs(_people, _bar)
+        _bar.empty()
+    _res = st.session_state.get("club_pbs")
+    if _res:
+        _rows, _sw, _prob = _res
+        _all = pd.DataFrame(_rows)
+        st.success(f"Read {len(_sw)} swimmers and {len(_all)} PBs.")
+        if not _all.empty:
+            _course = st.radio("Course", ["25m", "50m"], horizontal=True, key="club_course")
+            _v = _all[(_all["Course"] == _course) & _all["Seconds"].notna()]
+            _wide = _v.pivot_table(index=["Name", "Gender", "Year of birth"], columns="Event", values="Time", aggfunc="first")
+            _wide = _wide[sorted(_wide.columns, key=_event_sort_key)].reset_index()
+            st.dataframe(_wide, hide_index=True, use_container_width=True)
+            st.download_button("Download every PB (CSV)", _all.to_csv(index=False).encode("utf-8"), file_name="warriors_pbs.csv", mime="text/csv")
+        if _prob:
+            with st.expander(f"{len(_prob)} swimmers with a problem"):
+                for no, nm, why in _prob: st.write(f"{nm or no} ({no}): {why}")
+    st.stop()
+
 # --- APP UI & LOGIC ---
 
 RESTORE_HTML = """<div id="r" style="font-family:sans-serif;"></div><script>
