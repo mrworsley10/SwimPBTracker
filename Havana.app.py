@@ -6,7 +6,7 @@ import re
 import urllib3
 import html
 import json
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin
 import streamlit.components.v1 as components
 from datetime import date
 
@@ -39,6 +39,7 @@ st.markdown("""
     .pb-card.qualified-county, .pb-card.qualified-regional { border-color: #1f5a43; }
     .pb-top { display: flex; justify-content: space-between; align-items: baseline; }
     .pb-evt { color: #c7ccd4; font-size: 0.95rem; }
+    .pb-where { color: #94a3b8; font-size: 0.78rem; margin-top: 2px; }
     .pb-time { color: #e8eaed; font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
     .bar { height: 4px; background: #242833; border-radius: 2px; margin: 10px 0 8px; }
     .bar-fill { height: 4px; border-radius: 2px; background: #F5C518; }
@@ -122,6 +123,8 @@ def scrape_swim_england_pbs(tiref):
         if len(tds) == 2:
             key = labels.get(tds[0].get_text(" ", strip=True).lower())
             if key and key not in info: info[key] = tds[1].get_text(" ", strip=True)
+    for _a in soup.find_all('a', href=True):   # the biog page links each swimmer to their full personal-best list (with date, meet and venue)
+        if "personal_best" in _a["href"]: info["pb_url"] = urljoin(url, _a["href"]); break
     if "not been released for viewing" in resp.text: info["private"] = True   # the swimmer has not made their biog public
     cat = info.get("category", "").lower()
     info["gender"] = "F" if "female" in cat else ("M" if "male" in cat else "")   # boys can show as "Open/Male", so look anywhere in the text ("female" first, as it contains "male")
@@ -150,6 +153,33 @@ def scrape_swim_england_pbs(tiref):
                 if lc_time and lc_time != '.': all_swims.append({"Event": clean_evt, "Course": "50m", "Time": lc_time})
         if sc_idx != -1: break
     return pd.DataFrame(all_swims), info
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def scrape_pb_details(pb_url):
+    """Date, meet and venue of each personal best, from the swimmer's personal-best list (the page the biog page links to).
+    Returns ({(event, '25m'|'50m'): (time, date, meet, venue)}, problem). One ordinary request; if Swim England's site refuses it
+    (it has a bot check on that section) nothing is worked around: the PBs just show without a date and venue."""
+    if not pb_url: return {}, "no link"
+    try:
+        resp = requests.get(pb_url, headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'text/html,application/xhtml+xml'}, verify=False, timeout=15)
+    except Exception as e:
+        return {}, type(e).__name__
+    if resp.status_code != 200 or "Just a moment" in resp.text[:2000]: return {}, f"blocked ({resp.status_code})"
+    soup, out = BeautifulSoup(resp.text, 'html.parser'), {}
+    for table in soup.find_all('table'):
+        rows = [[td.get_text(" ", strip=True) for td in tr.find_all(['td', 'th'])] for tr in table.find_all('tr')]
+        rows = [r for r in rows if r]
+        if not rows: continue
+        head = [c.lower() for c in rows[0]]
+        try: d_i, m_i, v_i = head.index("date"), head.index("meet"), head.index("venue")
+        except ValueError: continue
+        course = "50m" if any(c.startswith("lc time") for c in head) else "25m" if any(c.startswith("sc time") for c in head) else None
+        if not course: continue
+        for r in rows[1:]:
+            if len(r) <= max(d_i, m_i, v_i): continue
+            evt = extract_standard_event(re.sub(r'^(\d+)\s', r'\1m ', r[0]))
+            if evt: out[(evt, course)] = (r[1], r[d_i], r[m_i], r[v_i])
+    return out, ("" if out else "no table found")
 
 # --- SWIMMER DIRECTORY (our own list in Supabase) ---
 # Swim England's name search is behind Cloudflare bot protection, so the app can't use it.
@@ -341,6 +371,10 @@ if swimmer_id:
             pb_df, info = scrape_swim_england_pbs(swimmer_id)
     except Exception as e:
         fetch_error = type(e).__name__
+pb_where, pb_where_problem = {}, ""
+if swimmer_id and not fetch_error and info.get("pb_url"):
+    try: pb_where, pb_where_problem = scrape_pb_details(info["pb_url"])
+    except Exception as e: pb_where_problem = type(e).__name__
 
 # Girl/boy and age come from Swim England when the page shows them, otherwise from the link
 if info.get("gender"): start_g = 1 if info["gender"] == "M" else 0
@@ -527,7 +561,12 @@ for _, row in view_df.iterrows():
         extra = bar + tgt_row("County", c_str, c_sec) + tgt_row("Regional", r_str, r_sec, r_pb)
         if r_sec and r_pb and r_src == "25m converted": extra += f"<div class='tgt note'><span>Regional uses your 25m time converted to 50m: {fmt_gap(r_pb) if r_pb < 60 else seconds_to_time(r_pb)}</span></div>"
 
-    dashboard_cards.append(f"""<div class="pb-card {status_class}"><div class="pb-top"><span class="pb-evt">{evt}</span><span class="pb-time">{pb_str}</span></div>{extra}</div>""")
+    _w = pb_where.get((evt, row["Course"]))
+    where_html = ""
+    if _w and _w[0].strip() == str(pb_str).strip():   # only when the list shows the very same time as the PB
+        _bits = [b for b in (_w[1], _w[2], _w[3]) if b]
+        where_html = f"<div class='pb-where'>{html.escape(' · '.join(_bits))}</div>" if _bits else ""
+    dashboard_cards.append(f"""<div class="pb-card {status_class}"><div class="pb-top"><span class="pb-evt">{evt}</span><span class="pb-time">{pb_str}</span></div>{where_html}{extra}</div>""")
 
 # --- RENDER SUMMARY ---
 if has_targets and county_total:
@@ -547,6 +586,7 @@ if close_targets:
 
 # --- RENDER PERSONAL BESTS ---
 st.markdown("<div class='sec-label'>Personal bests</div>", unsafe_allow_html=True)
+if swimmer_id and not fetch_error and not pb_df.empty and not pb_where: st.caption(f"Dates and venues could not be loaded from Swim England just now ({pb_where_problem or 'no link on the biog page'}).")
 for card in dashboard_cards:
     st.markdown(card, unsafe_allow_html=True)
 
