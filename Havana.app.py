@@ -586,7 +586,6 @@ if close_targets:
 
 # --- RENDER PERSONAL BESTS ---
 st.markdown("<div class='sec-label'>Personal bests</div>", unsafe_allow_html=True)
-if swimmer_id and not fetch_error and not pb_df.empty and not pb_where: st.caption(f"Dates and venues could not be loaded from Swim England just now ({pb_where_problem or 'no link on the biog page'}).")
 for card in dashboard_cards:
     st.markdown(card, unsafe_allow_html=True)
 
