@@ -305,6 +305,9 @@ AGE_YEAR = date.today().year + (1 if date.today().month >= 9 else 0)
 header_slot = st.empty()  # filled in once the swimmer's name is known
 
 TARGET_SETS = {"none": "PBs only", "cheshire": "County + Regionals"}
+# County times: Cheshire uses target_times.csv; the others are in the county_times folder (Staffordshire has no regional times there).
+COUNTIES = {"cheshire": ("Cheshire", "target_times.csv", "NW Regional"), "lancashire": ("Lancashire", "county_times/lancashire.csv", "NW Regional"),
+            "cumbria": ("Cumbria", "county_times/cumbria.csv", "NW Regional"), "staffordshire": ("Staffordshire", "county_times/staffordshire.csv", "")}
 qp_id = re.sub(r'\D', '', str(qp.get("id", DEFAULT_ID)))
 swimmer_id = qp_id
 
@@ -390,19 +393,23 @@ def choice(label, options, current, key):
 
 course_filter = qp.get("c") if qp.get("c") in ("25m", "50m") else "25m"
 target_key = qp.get("t") if qp.get("t") in TARGET_SETS else "cheshire"   # County + Regionals unless the link says otherwise
+county_key = qp.get("k") if qp.get("k") in COUNTIES else "cheshire"
 gender_code, current_age = ("M" if start_g == 1 else "F"), start_age
 if swimmer_id and not fetch_error and not pb_df.empty:
     course_filter = choice("Pool size", ["25m", "50m"], course_filter, "pool_choice")
     _labels = {v: k for k, v in TARGET_SETS.items()}
     target_key = _labels[choice("Targets", list(TARGET_SETS.values()), TARGET_SETS[target_key], "target_choice")]
-    st.caption("Targets cover Cheshire County and NW Regional times only.")
+    _cnames = {v[0]: k for k, v in COUNTIES.items()}
+    if target_key != "none":
+        county_key = _cnames[st.selectbox("County", list(_cnames), index=list(COUNTIES).index(county_key), key="county_pick")]
+    st.caption(f"Targets: {COUNTIES[county_key][0]} County" + (f" and {COUNTIES[county_key][2]} times." if COUNTIES[county_key][2] else " times only (no regional times loaded yet)."))
     # Girl/boy and age are filled in from Swim England, so they stay tucked away unless the page had no birth year
     with st.expander("Adjust girl/boy and racing age", expanded=not yob):
         gender_code = "M" if st.selectbox("Girl or boy (for targets)", ["Girl", "Boy"], index=start_g, key="gender_pick") == "Boy" else "F"
         current_age = st.number_input(f"Racing age (age on 31 Dec {AGE_YEAR})", min_value=9, max_value=18, value=start_age)
 
 # Keep the address bar up to date so it can be bookmarked as this swimmer's link
-st.query_params.update({"id": swimmer_id, "g": gender_code, "age": str(current_age), "t": target_key, "c": course_filter})
+st.query_params.update({"id": swimmer_id, "g": gender_code, "age": str(current_age), "t": target_key, "k": county_key, "c": course_filter})
 if swimmer_id: st.query_params.pop("new", None)
 
 def draw_header(name, club):
@@ -411,13 +418,13 @@ def draw_header(name, club):
         chips = (f'<span class="chip">{html.escape(club)}</span>' if club else "") + f'<span class="chip hot">Racing age {current_age} in {AGE_YEAR}</span>'
         kicker = "Warriors of Warrington PB Tracker"
     else:
-        title, chips, kicker = "PB Tracker", '<span class="chip">Swim England personal bests, with Cheshire County and NW Regional targets only</span>', "Warriors of Warrington"
+        title, chips, kicker = "PB Tracker", '<span class="chip">Swim England personal bests, with County and Regional targets</span>', "Warriors of Warrington"
     header_slot.markdown(f"""<div class="hdr"><div class="hdr-kicker">{kicker}</div><div class="hdr-title">{title}</div><div class="hdr-sub">{chips}</div></div>""", unsafe_allow_html=True)
 
 draw_header("", "")
 
 try:
-    target_df = pd.read_csv("target_times.csv")
+    target_df = pd.read_csv(COUNTIES[county_key][1])
     cols = {str(c).strip().lower(): c for c in target_df.columns}
     rename_map = {}
     for c_lower, c_orig in cols.items():
@@ -431,7 +438,7 @@ try:
     has_targets = True
 except:
     has_targets = False
-    st.warning("⚠️ Could not find 'target_times.csv'. Please make sure it's uploaded.")
+    st.warning(f"⚠️ Could not load the {COUNTIES[county_key][0]} times file ({COUNTIES[county_key][1]}).")
 if target_key == "none": has_targets = False  # PBs only
 
 def privacy_note():
@@ -455,7 +462,7 @@ swimmer_name, swimmer_club = info.get("known_as") or info.get("name", ""), info.
 draw_header(swimmer_name, swimmer_club)
 
 if swimmer_name:   # remember this swimmer in this phone's browser only, so the plain address can offer to reopen them
-    _qs = urlencode({"id": swimmer_id, "g": gender_code, "age": current_age, "t": target_key, "c": course_filter})
+    _qs = urlencode({"id": swimmer_id, "g": gender_code, "age": current_age, "t": target_key, "k": county_key, "c": course_filter})
     components.html("<script>try{window.parent.localStorage.setItem('pb_last'," + json.dumps(json.dumps({"qs": _qs, "name": swimmer_name})) + ");}catch(e){}</script>", height=0)
 
 if info.get("name") and st.session_state.get("remembered") != swimmer_id:
